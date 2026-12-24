@@ -763,10 +763,43 @@
       let recChunks = [];
       let aiTimerId = null;
       let aiElapsed = 0;
+      let wakeLockObj = null;
+      let lastAudioBlob = null;
+      let wasInterrupted = false;
+
+      async function requestWakeLock() {
+        try {
+          if ('wakeLock' in navigator && navigator.wakeLock && navigator.wakeLock.request) {
+            wakeLockObj = await navigator.wakeLock.request('screen');
+            wakeLockObj.addEventListener('release', () => { wakeLockObj = null; });
+            return true;
+          }
+        } catch (_) {}
+        return false;
+      }
+
+      async function releaseWakeLock() {
+        try {
+          if (wakeLockObj) { await wakeLockObj.release(); wakeLockObj = null; }
+        } catch (_) { wakeLockObj = null; }
+      }
+
+      document.addEventListener('visibilitychange', async () => {
+        if (document.visibilityState === 'visible' && mediaRec && mediaRec.state === 'recording') {
+          await requestWakeLock();
+        }
+      });
+
+      function stopActiveRecording(interrupted) {
+        wasInterrupted = !!interrupted;
+        if (mediaRec && mediaRec.state === 'recording') {
+          try { mediaRec.stop(); } catch (_) {}
+        }
+      }
 
       $('aiRecBtn').onclick = async () => {
         if (mediaRec && mediaRec.state === 'recording') {
-          mediaRec.stop();
+          stopActiveRecording(false);
           return;
         }
         if (!getGKey()) {
@@ -779,33 +812,55 @@
           return;
         }
         try {
+          wasInterrupted = false;
           mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
           const mimeCand = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'];
           const picked = mimeCand.find(m => window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) || '';
           recChunks = [];
           mediaRec = picked ? new MediaRecorder(mediaStream, { mimeType: picked }) : new MediaRecorder(mediaStream);
           mediaRec.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) recChunks.push(ev.data); };
+          mediaRec.onerror = () => {
+            wasInterrupted = true;
+            $('aiStatusText').textContent = '녹음이 중간에 중단돼서 지금까지 녹음된 내용을 변환할게요…';
+            stopActiveRecording(true);
+          };
+          mediaStream.getAudioTracks().forEach(track => {
+            track.onended = () => {
+              if (mediaRec && mediaRec.state === 'recording') {
+                wasInterrupted = true;
+                stopActiveRecording(true);
+              }
+            };
+          });
           mediaRec.onstop = async () => {
             clearInterval(aiTimerId);
+            await releaseWakeLock();
             $('aiTimer').textContent = '';
             $('aiRecBtn').classList.remove('recording');
             $('aiRecBtn').textContent = '● AI 녹음 시작';
             if (mediaStream) { mediaStream.getTracks().forEach(t => t.stop()); mediaStream = null; }
-            const blob = new Blob(recChunks, { type: (mediaRec && mediaRec.mimeType) || 'audio/mp4' });
+            const blob = new Blob(recChunks, { type: (mediaRec && mediaRec.mimeType) || picked || 'audio/mp4' });
             if (blob.size < 500) {
-              $('aiStatusText').textContent = '녹음된 소리가 너무 짧아요.';
+              $('aiStatusText').textContent = wasInterrupted
+                ? '화면이 꺼지며 녹음이 너무 빨리 중단됐어요. 화면을 켠 상태로 다시 녹음해 주세요.'
+                : '녹음된 소리가 너무 짧아요.';
               return;
             }
-            await transcribeAudioBlob(blob, '녹음본');
+            lastAudioBlob = blob;
+            await transcribeAudioBlob(blob, wasInterrupted ? '중단 직전 녹음본' : '녹음본');
           };
           mediaRec.start(1000);
+          const wlOk = await requestWakeLock();
           aiElapsed = 0;
           $('aiTimer').textContent = '00:00';
           aiTimerId = setInterval(() => { aiElapsed++; $('aiTimer').textContent = fmtSec(aiElapsed); }, 1000);
           $('aiRecBtn').classList.add('recording');
           $('aiRecBtn').textContent = '⏹ 녹음 완료 · 변환';
-          $('aiStatusText').textContent = '고음질로 녹음 중… 다 말씀하시고 완료를 누르면 전체를 한 번에 깔끔하게 정리해요!';
+          $('aiStatusText').textContent = wlOk
+            ? '고음질로 녹음 중… (화면 꺼짐 방지 켜짐) 완료를 누르면 깔끔하게 정리해요!'
+            : '고음질로 녹음 중… 아이폰은 화면이 꺼지면 끊길 수 있어 화면을 켜 두고 녹음해 주세요.';
         } catch (e) {
+          await releaseWakeLock();
           $('aiStatusText').textContent = '마이크 권한이 거부됐어요. (' + (e && e.name ? e.name : '오류') + ') Safari 설정에서 마이크를 허용해 주세요.';
         }
       };
