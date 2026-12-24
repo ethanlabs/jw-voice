@@ -781,8 +781,17 @@
           ta.value = ta.value + prefix + stamp + text;
           ta.scrollTop = ta.scrollHeight;
           runProofread(true);
-          $('aiStatusText').textContent = `${label} 변환 완료! (${text.length.toLocaleString()}자 추가)`;
-          showToast('변환과 JW 용어 교정이 끝났어요!');
+          $('aiStatusText').textContent = `${label} 원문 변환 완료! (${text.length.toLocaleString()}자) · 이어서 요약본 만드는 중…`;
+          try {
+            const sum = await callGemini([{ text: JW_SUMMARY_PROMPT + '\n\n---\n' + text }]);
+            $('summaryCard').style.display = 'block';
+            $('summaryBody').textContent = sum;
+            $('aiStatusText').textContent = `${label} 원문 변환 + 요약본 완성! (${text.length.toLocaleString()}자)`;
+            showToast('원문 변환과 요약이 한 번에 끝났어요!');
+          } catch (sumErr) {
+            $('aiStatusText').textContent = `${label} 원문은 저장됐어요! (요약 실패: ${sumErr.message || sumErr})`;
+            showToast('원문은 완성됐고, 요약은 다시 눌러 주세요.');
+          }
         } catch (e) {
           $('aiStatusText').textContent = '변환 실패: ' + (e.message || e);
           showToast('변환에 실패했어요. 키와 네트워크를 확인해 주세요.');
