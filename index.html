@@ -260,11 +260,17 @@
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
     }
     .summary-box {
-      white-space: pre-wrap; word-break: break-word;
+      word-break: break-word;
       font-size: 14.5px; line-height: 1.65;
       background: var(--surface-2); border: 1px solid var(--border);
-      border-radius: 12px; padding: 12px; color: var(--text);
+      border-radius: 12px; padding: 14px; color: var(--text);
     }
+    .summary-box p { margin: 0 0 8px; }
+    .summary-box p:last-child { margin-bottom: 0; }
+    .summary-box ul { margin: 4px 0 10px 18px; padding: 0; }
+    .summary-box li { margin: 3px 0; }
+    .summary-box hr { border: none; border-top: 1px solid var(--border); margin: 10px 0; }
+    .summary-box strong { color: var(--accent); font-weight: 700; }
 
     .toast {
       position: fixed; left: 50%; bottom: calc(74px + env(safe-area-inset-bottom));
@@ -738,6 +744,37 @@
         });
       }
 
+      function renderSummaryMarkdown(md) {
+        const inlineFmt = (s) => escapeHtml(s)
+          .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+          .replace(/(^|[^\*])\*([^\*\n]+?)\*/g, '$1<em>$2</em>');
+        const lines = String(md || '').replace(/\r\n/g, '\n').split('\n');
+        let html = '';
+        let inList = false;
+        for (const rawLine of lines) {
+          const line = rawLine.trim();
+          if (!line) {
+            if (inList) { html += '</ul>'; inList = false; }
+            continue;
+          }
+          if (/^---+$/.test(line)) {
+            if (inList) { html += '</ul>'; inList = false; }
+            html += '<hr>';
+            continue;
+          }
+          const bullet = line.match(/^[\*\-•]\s+(.*)$/);
+          if (bullet) {
+            if (!inList) { html += '<ul>'; inList = true; }
+            html += `<li>${inlineFmt(bullet[1])}</li>`;
+            continue;
+          }
+          if (inList) { html += '</ul>'; inList = false; }
+          html += `<p>${inlineFmt(line)}</p>`;
+        }
+        if (inList) html += '</ul>';
+        return html;
+      }
+
       async function callGemini(parts) {
         const key = getGKey();
         if (!key) {
@@ -785,7 +822,7 @@
           try {
             const sum = await callGemini([{ text: JW_SUMMARY_PROMPT + '\n\n---\n' + text }]);
             $('summaryCard').style.display = 'block';
-            $('summaryBody').textContent = sum;
+            $('summaryBody').innerHTML = renderSummaryMarkdown(sum);
             $('aiStatusText').textContent = `${label} 원문 변환 + 요약본 완성! (${text.length.toLocaleString()}자)`;
             showToast('원문 변환과 요약이 한 번에 끝났어요!');
           } catch (sumErr) {
@@ -925,7 +962,7 @@
         try {
           const sum = await callGemini([{ text: JW_SUMMARY_PROMPT + '\n\n---\n' + text }]);
           $('summaryCard').style.display = 'block';
-          $('summaryBody').textContent = sum;
+          $('summaryBody').innerHTML = renderSummaryMarkdown(sum);
           $('aiStatusText').textContent = 'Tiro 요약이 완성됐어요!';
           $('summaryCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
           showToast('요약 완성!');
@@ -935,7 +972,7 @@
       };
 
       $('copySummaryBtn').onclick = async () => {
-        const t = $('summaryBody').textContent || '';
+        const t = ($('summaryBody').innerText || $('summaryBody').textContent || '').trim();
         if (!t) return;
         try { await navigator.clipboard.writeText(t); showToast('요약을 복사했어요!'); }
         catch (_) { showToast('요약 칸을 길게 눌러 복사해 주세요.'); }
