@@ -321,10 +321,8 @@
         <div id="geminiControls" class="btn-row" style="margin-top:4px;">
           <button id="aiRecBtn" class="btn primary" type="button" style="flex:1;min-width:160px;">● AI 녹음 시작</button>
           <button id="aiPauseBtn" class="btn" type="button" style="display:none;">⏸ 일시정지</button>
-          <label class="btn" style="cursor:pointer;">
-            📁 음성 파일
-            <input id="audioFileInput" type="file" accept="audio/*,.m4a,.mp3,.wav,.webm,.ogg" style="display:none;">
-          </label>
+          <button id="pickAudioBtn" class="btn" type="button">📁 음성 파일</button>
+          <input id="audioFileInput" type="file" accept="audio/*,.m4a,.mp3,.wav,.aac,.flac,.ogg,.webm,public.audio" style="position:fixed;left:-9999px;width:1px;height:1px;opacity:0;">
           <button id="aiSummarizeBtn" class="btn" type="button">✨ Tiro 요약</button>
           <button id="editKeyBtn" class="btn small" type="button" style="display:none;">키 설정</button>
         </div>
@@ -845,16 +843,34 @@
         return out.trim();
       }
 
+      function normalizeAudioMime(blob, label) {
+        const raw = ((blob && blob.type) || '').split(';')[0].trim().toLowerCase();
+        const ext = String(label || '').toLowerCase().split('.').pop();
+        if (raw === 'audio/x-m4a' || raw === 'audio/m4a' || raw === 'audio/mp4' || ext === 'm4a' || ext === 'mp4') return 'audio/mp4';
+        if (raw === 'audio/mpeg' || raw === 'audio/mp3' || ext === 'mp3') return 'audio/mp3';
+        if (raw === 'audio/x-wav' || raw === 'audio/wave' || raw === 'audio/wav' || ext === 'wav') return 'audio/wav';
+        if (raw === 'audio/aac' || ext === 'aac') return 'audio/aac';
+        if (raw === 'audio/flac' || raw === 'audio/x-flac' || ext === 'flac') return 'audio/flac';
+        if (raw === 'audio/ogg' || ext === 'ogg') return 'audio/ogg';
+        if (raw === 'audio/webm' || ext === 'webm') return 'audio/webm';
+        return raw || 'audio/mp4';
+      }
+
       async function transcribeAudioBlob(blob, label) {
+        if (!getGKey()) {
+          $('geminiSetup').style.display = 'block';
+          $('aiStatusText').textContent = '먼저 위에 Gemini API 키를 저장해 주세요!';
+          return;
+        }
         const maxMB = 18;
         if (blob.size > maxMB * 1024 * 1024) {
           $('aiStatusText').textContent = `파일이 너무 커요 (${(blob.size/1048576).toFixed(1)}MB). ${maxMB}MB 이하로 나눠 올려 주세요.`;
           return;
         }
-        $('aiStatusText').textContent = `${label} 변환 중… (Gemini AI + JW 용어 교정)`;
+        $('aiStatusText').textContent = `${label} (${(blob.size/1048576).toFixed(1)}MB) 변환 중… (Gemini AI + JW 용어 교정)`;
         try {
           const b64 = await blobToBase64(blob);
-          const mime = (blob.type || 'audio/mp4').split(';')[0];
+          const mime = normalizeAudioMime(blob, label);
           const text = (await callGemini([
             { text: JW_TRANSCRIBE_PROMPT },
             { inlineData: { mimeType: mime, data: b64 } }
@@ -1135,11 +1151,24 @@
         }
       };
 
+      $('pickAudioBtn').onclick = () => {
+        if (!getGKey()) {
+          $('geminiSetup').style.display = 'block';
+          $('aiStatusText').textContent = '먼저 위에 Gemini API 키를 저장해 주세요!';
+          return;
+        }
+        $('audioFileInput').click();
+      };
+
       $('audioFileInput').onchange = async (ev) => {
         const f = ev.target.files && ev.target.files[0];
         ev.target.value = '';
         if (!f) return;
-        await transcribeAudioBlob(f, f.name);
+        if (archiveCurrentIfNeeded()) {
+          showToast('이전 기록을 기록함에 자동 보관하고 파일 변환을 시작해요!');
+        }
+        resetEditorFields();
+        await transcribeAudioBlob(f, f.name || '음성 파일');
       };
 
       $('aiSummarizeBtn').onclick = async () => {
