@@ -579,7 +579,55 @@
         if (res.text !== raw) {
           $('inputText').value = res.text;
         }
-  
+        updateCharCount();
+        lastSuggestions = res.suggestions;
+        const total = res.applied.length + res.suggestions.length;
+        $('issueCount').textContent = total + '건';
+
+        if (!total) {
+          $('issueList').innerHTML = raw.trim()
+            ? '<div class="empty">어색한 JW 용어나 오인식 패턴이 보이지 않아요! ✨</div>'
+            : '<div class="empty">텍스트를 입력하고 <b>교정 적용하기</b>를 눌러 주세요.</div>';
+          if (!silent && raw.trim()) showToast('교정할 항목이 없어요!');
+          return;
+        }
+
+        const parts = [];
+        for (const a of res.applied) {
+          const qLink = a.query
+            ? `<a class="wol-link" href="https://wol.jw.org/ko/wol/s/r8/lp-ko?q=${encodeURIComponent(a.query)}&p=par" target="_blank" rel="noopener">wol 확인 ↗</a>`
+            : '';
+          parts.push(`<div class="issue-item auto">
+            <div class="issue-top"><span>${escapeHtml(a.label)}</span><span class="badge">자동 교정 ×${a.count}</span></div>
+            <div class="issue-reason">${escapeHtml(a.reason)} ${qLink}</div>
+          </div>`);
+        }
+        res.suggestions.forEach((s, idx) => {
+          const qLink = `<a class="wol-link" href="https://wol.jw.org/ko/wol/s/r8/lp-ko?q=${encodeURIComponent(s.query)}&p=par" target="_blank" rel="noopener">wol 확인 ↗</a>`;
+          parts.push(`<div class="issue-item warn">
+            <div class="issue-top">
+              <span>${escapeHtml(s.label)}</span>
+              <span class="badge">검토 제안 ×${s.count}</span>
+            </div>
+            <div class="issue-reason">${escapeHtml(s.reason)} ${qLink}</div>
+            <div class="btn-row" style="margin-top:4px;">
+              <button class="btn small primary" data-accept-sug="${idx}" type="button">모두 "${escapeHtml(s.suggest)}"로 바꾸기</button>
+            </div>
+          </div>`);
+        });
+        $('issueList').innerHTML = parts.join('');
+        $('issueList').querySelectorAll('[data-accept-sug]').forEach(btn => {
+          btn.onclick = () => {
+            const s = lastSuggestions[Number(btn.dataset.acceptSug)];
+            if (!s) return;
+            $('inputText').value = ($('inputText').value || '').replace(s.pattern, s.suggest);
+            runProofread(true);
+            showToast(`"${s.suggest}"로 바꿨어요!`);
+          };
+        });
+        if (!silent) showToast(`자동 교정 ${res.applied.length}건 · 검토 제안 ${res.suggestions.length}건`);
+      }
+
       // ---- Tiro AI Mode (Gemini BYOK, stored ONLY in device localStorage) ----
       const GKEY_STORAGE = 'jwv_gemini_key';
       const GMODEL_STORAGE = 'jwv_gemini_model';
@@ -758,7 +806,7 @@
           $('aiRecBtn').textContent = '⏹ 녹음 완료 · 변환';
           $('aiStatusText').textContent = '고음질로 녹음 중… 다 말씀하시고 완료를 누르면 전체를 한 번에 깔끔하게 정리해요!';
         } catch (e) {
-          $('aiStatusText').textContent = '마이크 권한이 거부됐어요. Safari 설정에서 마이크를 허용해 주세요.';
+          $('aiStatusText').textContent = '마이크 권한이 거부됐어요. (' + (e && e.name ? e.name : '오류') + ') Safari 설정에서 마이크를 허용해 주세요.';
         }
       };
 
@@ -796,55 +844,6 @@
         try { await navigator.clipboard.writeText(t); showToast('요약을 복사했어요!'); }
         catch (_) { showToast('요약 칸을 길게 눌러 복사해 주세요.'); }
       };
-
-      updateCharCount();
-        lastSuggestions = res.suggestions;
-        const total = res.applied.length + res.suggestions.length;
-        $('issueCount').textContent = total + '건';
-
-        if (!total) {
-          $('issueList').innerHTML = raw.trim()
-            ? '<div class="empty">어색한 JW 용어나 오인식 패턴이 보이지 않아요! ✨</div>'
-            : '<div class="empty">텍스트를 입력하고 <b>교정 적용하기</b>를 눌러 주세요.</div>';
-          if (!silent && raw.trim()) showToast('교정할 항목이 없어요!');
-          return;
-        }
-
-        const parts = [];
-        for (const a of res.applied) {
-          const qLink = a.query
-            ? `<a class="wol-link" href="https://wol.jw.org/ko/wol/s/r8/lp-ko?q=${encodeURIComponent(a.query)}&p=par" target="_blank" rel="noopener">wol 확인 ↗</a>`
-            : '';
-          parts.push(`<div class="issue-item auto">
-            <div class="issue-top"><span>${escapeHtml(a.label)}</span><span class="badge">자동 교정 ×${a.count}</span></div>
-            <div class="issue-reason">${escapeHtml(a.reason)} ${qLink}</div>
-          </div>`);
-        }
-        res.suggestions.forEach((s, idx) => {
-          const qLink = `<a class="wol-link" href="https://wol.jw.org/ko/wol/s/r8/lp-ko?q=${encodeURIComponent(s.query)}&p=par" target="_blank" rel="noopener">wol 확인 ↗</a>`;
-          parts.push(`<div class="issue-item warn">
-            <div class="issue-top">
-              <span>${escapeHtml(s.label)}</span>
-              <span class="badge">검토 제안 ×${s.count}</span>
-            </div>
-            <div class="issue-reason">${escapeHtml(s.reason)} ${qLink}</div>
-            <div class="btn-row" style="margin-top:4px;">
-              <button class="btn small primary" data-accept-sug="${idx}" type="button">모두 "${escapeHtml(s.suggest)}"로 바꾸기</button>
-            </div>
-          </div>`);
-        });
-        $('issueList').innerHTML = parts.join('');
-        $('issueList').querySelectorAll('[data-accept-sug]').forEach(btn => {
-          btn.onclick = () => {
-            const s = lastSuggestions[Number(btn.dataset.acceptSug)];
-            if (!s) return;
-            $('inputText').value = ($('inputText').value || '').replace(s.pattern, s.suggest);
-            runProofread(true);
-            showToast(`"${s.suggest}"로 바꿨어요!`);
-          };
-        });
-        if (!silent) showToast(`자동 교정 ${res.applied.length}건 · 검토 제안 ${res.suggestions.length}건`);
-      }
 
       $('inputText').addEventListener('input', updateCharCount);
       $('applyBtn').onclick = () => runProofread(false);
