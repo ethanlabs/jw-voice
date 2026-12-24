@@ -293,7 +293,7 @@
     <section id="view-main" class="view active">
       <div class="card tiro-card" id="tiroCard">
         <div class="card-title">
-          <span>✨ Tiro AI 모드 (Gemini · 긴 녹음 · 음성 파일 · 요약)</span>
+          <span>✨ AI 녹음 · 음성 파일 · 요약 (Gemini)</span>
           <span id="geminiBadge" class="badge">키 미설정</span>
         </div>
         <div id="geminiSetup" style="margin-bottom:10px;">
@@ -337,17 +337,13 @@
 
       <div class="card">
         <div class="card-title">
-          <span>🎙 받아쓰기 · 입력</span>
-          <span id="charCount" style="font-size:12px;font-weight:600;color:var(--text-sub);">0자</span>
+          <span>📝 변환 결과 · 입력</span>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span id="charCount" style="font-size:12px;font-weight:600;color:var(--text-sub);">0자</span>
+            <button id="clearBtn" class="btn small" type="button">지우기</button>
+          </div>
         </div>
-      <div class="mic-row">
-        <button id="micBtn" class="mic-btn" type="button">🎙 실시간 받아쓰기 시작</button>
-        <button id="kbdMicBtn" class="btn" type="button">키보드 🎙</button>
-        <button id="clearBtn" class="btn" type="button">지우기</button>
-      </div>
-      <div id="interimBox" class="interim-box">듣는 중…</div>
-      <div style="font-size:12px;color:var(--text-sub);margin:-2px 0 8px;">아이폰·아이패드에서 안 되면 <b>키보드 🎙</b>를 눌러 키보드 마이크로 말씀하세요! (문장 입력 후 교정 버튼 한 번이면 끝)</div>
-        <textarea id="inputText" class="editor" placeholder="여기에 음성으로 받아쓴 글이나 원고를 붙여넣으세요.&#10;예: 하나님께서 요와라는 이름으로 마테 24장 14절에서 세례와 성경 말씀을 전하게 하셨습니다."></textarea>
+        <textarea id="inputText" class="editor" placeholder="위의 ‘● AI 녹음 시작’이나 ‘📁 음성 파일’을 누르면 정확한 한국어 문장으로 여기에 채워져요.&#10;직접 붙여넣어 교정할 수도 있어요."></textarea>
         <div class="opts-row">
           <label class="opt-chip"><input id="optAuto" type="checkbox" checked>JW 용어·책 이름 자동 교정</label>
           <label class="opt-chip"><input id="optVerse" type="checkbox" checked>성구 표기 정리 (X:Y)</label>
@@ -636,9 +632,10 @@
         '당신은 한국어 여호와의 증인(JW) 집회·연설·연구 음성 전사 전문가입니다.',
         '첨부된 오디오의 모든 내용을 빠짐없이 자연스러운 한국어 문장으로 받아쓰고, 문장 부호와 단락을 깔끔하게 정리하세요.',
         'wol.jw.org/ko/ 및 신세계역 성경의 공식 표기를 우선 적용하세요:',
-        '- 여호와(요와/여화 X), 하느님(하나님 X), 침례(세례 X), 성서, 신세계역, 파수대, 깨어라!, 왕국회관, 통치체, 순회 감독자, 봉사의 종, 파이오니아, 기념식, 가족 숭배, 대속, 아마겟돈',
+        '- 여호와(요와/여화 X), 하느님(하나님 X), 침례(세례 X), 성서, 신세계역, 파수대, 깨어라!, 왕국회관, 통치체, 순회 감독자, 봉사의 종, 파이오니아, 기념식, 가족 숭배, 대속, 아마겟돈, 배교자, 영매술, ‘활 노래’',
         '- 책 이름: 탈출기, 재판관기, 역대기상/하, 솔로몬의 노래, 고린도 전서/후서, 데살로니가 전서/후서, 디모데 전서/후서, 베드로 전서/후서, 요한 계시록',
-        '- 성구는 가능하면 "마태 24:14" 형식으로 표기하세요.',
+        '- 성구는 가능하면 "마태 24:14" 형식으로 표기하고, 같은 단어나 조사가 실수로 두 번 연속 반복되지 않게 자연스럽게 다듬으세요.',
+        '- 문맥상 어색한 동음이의어(예: 장인→적인, 무기제→배교자, 용맹수→영매술, 화의 노래→‘활 노래’)는 앞뒤 문맥과 성서 기록을 기준으로 정확히 바로잡으세요.',
         '부연 설명이나 머리말 없이 교정된 전사 본문만 출력하세요.'
       ].join('\n');
 
@@ -774,10 +771,10 @@
         try {
           const b64 = await blobToBase64(blob);
           const mime = (blob.type || 'audio/mp4').split(';')[0];
-          const text = await callGemini([
+          const text = (await callGemini([
             { text: JW_TRANSCRIBE_PROMPT },
             { inlineData: { mimeType: mime, data: b64 } }
-          ]);
+          ])).replace(/(^|\s)([가-힣]{2,})\s+\2(?=\s|$|[,.!?])/g, '$1$2');
           const ta = $('inputText');
           const prefix = ta.value.trim() ? '\n\n' : '';
           const stamp = `[${new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}] `;
@@ -1017,155 +1014,10 @@
       };
 
 
-      // Web Speech API (Chrome / Safari / iOS / iPadOS)
-      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-      let rec = null;
-      let isRecording = false;
-      const micBtn = $('micBtn');
-      const interimBox = $('interimBox');
-      const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-      const isStandalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
-
-      let fatalMicError = false;
-      let lastInterim = '';
-      let gotFinalThisSession = false;
-
-      function appendUtterance(txt) {
-        const clean = (txt || '').trim();
-        if (!clean) return;
-        const ta = $('inputText');
-        const sep = ta.value && !ta.value.endsWith(' ') && !ta.value.endsWith('\n') ? ' ' : '';
-        ta.value = ta.value + sep + clean;
-        ta.scrollTop = ta.scrollHeight;
-        runProofread(true);
-      }
-
-      function flushInterim() {
-        if (lastInterim.trim()) {
-          appendUtterance(lastInterim);
-          lastInterim = '';
-        }
-      }
-
-      function stopMic(msg) {
-        flushInterim();
-        isRecording = false;
-        micBtn.classList.remove('recording');
-        micBtn.textContent = '🎙 실시간 받아쓰기 시작';
-        if (msg) {
-          interimBox.classList.add('active');
-          interimBox.textContent = msg;
-        } else {
-          interimBox.classList.remove('active');
-          interimBox.textContent = '';
-        }
-        if (rec) {
-          try { rec.abort(); } catch (_) {}
-          rec = null;
-        }
-      }
-
-      function startRecSession() {
-        lastInterim = '';
-        gotFinalThisSession = false;
-        rec = new SpeechRec();
-        rec.lang = 'ko-KR';
-        // iOS Safari & Home Screen PWA drop long speech when continuous=true
-        rec.continuous = !isIOS;
-        rec.interimResults = true;
-        rec.maxAlternatives = 1;
-        rec.onstart = () => {
-          isRecording = true;
-          micBtn.classList.add('recording');
-          micBtn.textContent = '⏹ 듣는 중… 눌러서 중지';
-          interimBox.classList.add('active');
-          interimBox.textContent = '듣고 있어요… (긴 문장은 자동으로 이어 붙여요)';
-        };
-        rec.onresult = (ev) => {
-          let interim = '';
-          let finals = '';
-          for (let i = ev.resultIndex; i < ev.results.length; i++) {
-            const t = ev.results[i][0].transcript;
-            if (ev.results[i].isFinal) {
-              finals += t;
-              gotFinalThisSession = true;
-            } else {
-              interim += t;
-            }
-          }
-          if (finals.trim()) {
-            lastInterim = '';
-            appendUtterance(finals);
-          }
-          if (interim.trim()) {
-            lastInterim = interim;
-          }
-          interimBox.textContent = interim.trim() || '듣고 있어요… (이어서 말씀하세요)';
-        };
-        rec.onerror = (ev) => {
-          const err = ev.error || 'unknown';
-          if (err === 'no-speech' || err === 'aborted') return;
-          fatalMicError = true;
-          flushInterim();
-          if (err === 'not-allowed' || err === 'service-not-allowed') {
-            const extra = isStandalone ? ' (홈 화면 앱 대신 Safari에서 열어 보세요)' : '';
-            stopMic(`마이크/음성 인식 권한이 막혔어요 (${err})${extra}. 아래 입력 칸을 눌러 키보드 마이크(🎙)로 받아쓰셔도 자동 교정됩니다!`);
-          } else if (err === 'audio-capture') {
-            stopMic('마이크를 찾을 수 없어요. 다른 앱이 마이크를 쓰고 있지 않은지 확인해 주세요.');
-          } else if (err === 'network') {
-            stopMic('네트워크 오류로 음성 인식이 끊겼어요. 인터넷 연결을 확인해 주세요.');
-          } else {
-            stopMic(`음성 인식 오류 (${err}). 입력 칸을 눌러 키보드 마이크(🎙)를 써 보셔도 됩니다!`);
-          }
-        };
-        rec.onend = () => {
-          // Crucial for long sentences on iOS: never drop unfinalized interim text!
-          if (!gotFinalThisSession && lastInterim.trim()) {
-            flushInterim();
-          } else {
-            lastInterim = '';
-          }
-          if (isRecording && !fatalMicError) {
-            setTimeout(() => {
-              if (!isRecording || fatalMicError) return;
-              try { startRecSession(); } catch (_) { stopMic('음성 인식이 종료됐어요. 다시 눌러 시작해 주세요.'); }
-            }, 60);
-          }
-        };
-        try {
-          rec.start();
-        } catch (e) {
-          fatalMicError = true;
-          stopMic('마이크를 시작하지 못했어요. Safari에서 열거나 입력 칸의 키보드 마이크(🎙)를 눌러 주세요!');
-        }
-      }
-
-      if (!SpeechRec) {
-        micBtn.onclick = () => {
-          $('inputText').focus();
-          stopMic('이 화면은 웹 실시간 인식을 지원하지 않아요. 입력 칸이 열렸으니 키보드 아래 마이크(🎙) 버튼을 눌러 말씀하세요!');
-        };
-      } else {
-        micBtn.onclick = () => {
-          if (isRecording) {
-            stopMic('중지했어요.');
-            return;
-          }
-          fatalMicError = false;
-          startRecSession();
-        };
-      }
-      $('kbdMicBtn').onclick = () => {
-        if (isRecording) stopMic();
-        const ta = $('inputText');
-        ta.focus();
-        showToast('키보드 오른쪽 아래 마이크(🎙) 버튼을 눌러 말씀하세요!');
-      };
       $('clearBtn').onclick = () => {
         $('inputText').value = '';
         runProofread(true);
       };
-
 
       function syncWolLink() {
         const q = $('wolQueryInput').value.trim();
