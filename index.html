@@ -305,8 +305,9 @@
             <input id="geminiKeyInput" class="key-input" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="AIza... Gemini API 키 붙여넣기">
             <button id="toggleKeyVisBtn" class="btn small" type="button">가리기</button>
             <select id="geminiModelSelect" class="model-select" aria-label="모델 선택">
+              <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (권장)</option>
+              <option value="gemini-3.5-flash">gemini-3.5-flash</option>
               <option value="gemini-2.5-flash">gemini-2.5-flash</option>
-              <option value="gemini-2.0-flash">gemini-2.0-flash</option>
             </select>
             <button id="saveKeyBtn" class="btn small primary" type="button">저장</button>
           </div>
@@ -651,8 +652,34 @@
         '여호와, 하느님, 침례, 성서, 신세계역 등 JW 공식 표기를 지키세요.'
       ].join('\n');
 
-      function getGKey() { return (localStorage.getItem(GKEY_STORAGE) || '').trim(); }
-      function getGModel() { return localStorage.getItem(GMODEL_STORAGE) || 'gemini-2.5-flash'; }
+      const DEFAULT_GMODEL = 'gemini-3.5-flash-lite';
+      function getCookie(name) {
+        const m = document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)'));
+        return m ? decodeURIComponent(m[1]) : '';
+      }
+      function setCookie(name, val) {
+        if (!val) {
+          document.cookie = `${name}=; path=/; max-age=0; SameSite=Lax; Secure`;
+        } else {
+          document.cookie = `${name}=${encodeURIComponent(val)}; path=/; max-age=31536000; SameSite=Lax; Secure`;
+        }
+      }
+      function getGKey() {
+        const ls = (localStorage.getItem(GKEY_STORAGE) || '').trim();
+        if (ls) return ls;
+        const ck = getCookie(GKEY_STORAGE).trim();
+        if (ck) { try { localStorage.setItem(GKEY_STORAGE, ck); } catch (_) {} return ck; }
+        return '';
+      }
+      function getGModel() {
+        const saved = localStorage.getItem(GMODEL_STORAGE) || getCookie(GMODEL_STORAGE) || '';
+        if (!saved || saved === 'gemini-2.5-flash' || saved === 'gemini-2.0-flash') {
+          try { localStorage.setItem(GMODEL_STORAGE, DEFAULT_GMODEL); } catch (_) {}
+          setCookie(GMODEL_STORAGE, DEFAULT_GMODEL);
+          return DEFAULT_GMODEL;
+        }
+        return saved;
+      }
 
       function refreshGeminiUI() {
         const k = getGKey();
@@ -679,8 +706,16 @@
       $('saveKeyBtn').onclick = () => {
         const k = $('geminiKeyInput').value.trim();
         const m = $('geminiModelSelect').value;
-        if (!k) { localStorage.removeItem(GKEY_STORAGE); showToast('API 키를 지웠어요.'); }
-        else { localStorage.setItem(GKEY_STORAGE, k); localStorage.setItem(GMODEL_STORAGE, m); showToast('Gemini API 키를 이 기기에 저장했어요!'); }
+        if (!k) {
+          try { localStorage.removeItem(GKEY_STORAGE); } catch (_) {}
+          setCookie(GKEY_STORAGE, '');
+          showToast('API 키를 지웠어요.');
+        } else {
+          try { localStorage.setItem(GKEY_STORAGE, k); localStorage.setItem(GMODEL_STORAGE, m); } catch (_) {}
+          setCookie(GKEY_STORAGE, k);
+          setCookie(GMODEL_STORAGE, m);
+          showToast('Gemini API 키를 이 기기에 저장했어요!');
+        }
         refreshGeminiUI();
       };
       $('editKeyBtn').onclick = () => {
