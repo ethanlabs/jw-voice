@@ -649,7 +649,28 @@
       const isStandalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
 
       let fatalMicError = false;
+      let lastInterim = '';
+      let gotFinalThisSession = false;
+
+      function appendUtterance(txt) {
+        const clean = (txt || '').trim();
+        if (!clean) return;
+        const ta = $('inputText');
+        const sep = ta.value && !ta.value.endsWith(' ') && !ta.value.endsWith('\n') ? ' ' : '';
+        ta.value = ta.value + sep + clean;
+        ta.scrollTop = ta.scrollHeight;
+        runProofread(true);
+      }
+
+      function flushInterim() {
+        if (lastInterim.trim()) {
+          appendUtterance(lastInterim);
+          lastInterim = '';
+        }
+      }
+
       function stopMic(msg) {
+        flushInterim();
         isRecording = false;
         micBtn.classList.remove('recording');
         micBtn.textContent = '🎙 실시간 받아쓰기 시작';
@@ -666,6 +687,81 @@
         }
       }
 
+      function startRecSession() {
+        lastInterim = '';
+        gotFinalThisSession = false;
+        rec = new SpeechRec();
+        rec.lang = 'ko-KR';
+        // iOS Safari & Home Screen PWA drop long speech when continuous=true
+        rec.continuous = !isIOS;
+        rec.interimResults = true;
+        rec.maxAlternatives = 1;
+        rec.onstart = () => {
+          isRecording = true;
+          micBtn.classList.add('recording');
+          micBtn.textContent = '⏹ 듣는 중… 눌러서 중지';
+          interimBox.classList.add('active');
+          interimBox.textContent = '듣고 있어요… (긴 문장은 자동으로 이어 붙여요)';
+        };
+        rec.onresult = (ev) => {
+          let interim = '';
+          let finals = '';
+          for (let i = ev.resultIndex; i < ev.results.length; i++) {
+            const t = ev.results[i][0].transcript;
+            if (ev.results[i].isFinal) {
+              finals += t;
+              gotFinalThisSession = true;
+            } else {
+              interim += t;
+            }
+          }
+          if (finals.trim()) {
+            lastInterim = '';
+            appendUtterance(finals);
+          }
+          if (interim.trim()) {
+            lastInterim = interim;
+          }
+          interimBox.textContent = interim.trim() || '듣고 있어요… (이어서 말씀하세요)';
+        };
+        rec.onerror = (ev) => {
+          const err = ev.error || 'unknown';
+          if (err === 'no-speech' || err === 'aborted') return;
+          fatalMicError = true;
+          flushInterim();
+          if (err === 'not-allowed' || err === 'service-not-allowed') {
+            const extra = isStandalone ? ' (홈 화면 앱 대신 Safari에서 열어 보세요)' : '';
+            stopMic(`마이크/음성 인식 권한이 막혔어요 (${err})${extra}. 아래 입력 칸을 눌러 키보드 마이크(🎙)로 받아쓰셔도 자동 교정됩니다!`);
+          } else if (err === 'audio-capture') {
+            stopMic('마이크를 찾을 수 없어요. 다른 앱이 마이크를 쓰고 있지 않은지 확인해 주세요.');
+          } else if (err === 'network') {
+            stopMic('네트워크 오류로 음성 인식이 끊겼어요. 인터넷 연결을 확인해 주세요.');
+          } else {
+            stopMic(`음성 인식 오류 (${err}). 입력 칸을 눌러 키보드 마이크(🎙)를 써 보셔도 됩니다!`);
+          }
+        };
+        rec.onend = () => {
+          // Crucial for long sentences on iOS: never drop unfinalized interim text!
+          if (!gotFinalThisSession && lastInterim.trim()) {
+            flushInterim();
+          } else {
+            lastInterim = '';
+          }
+          if (isRecording && !fatalMicError) {
+            setTimeout(() => {
+              if (!isRecording || fatalMicError) return;
+              try { startRecSession(); } catch (_) { stopMic('음성 인식이 종료됐어요. 다시 눌러 시작해 주세요.'); }
+            }, 60);
+          }
+        };
+        try {
+          rec.start();
+        } catch (e) {
+          fatalMicError = true;
+          stopMic('마이크를 시작하지 못했어요. Safari에서 열거나 입력 칸의 키보드 마이크(🎙)를 눌러 주세요!');
+        }
+      }
+
       if (!SpeechRec) {
         micBtn.onclick = () => {
           $('inputText').focus();
@@ -678,66 +774,7 @@
             return;
           }
           fatalMicError = false;
-          rec = new SpeechRec();
-          rec.lang = 'ko-KR';
-          // iOS Safari & Home Screen PWA fail or stall with continuous=true
-          rec.continuous = !isIOS;
-          rec.interimResults = true;
-          rec.onstart = () => {
-            isRecording = true;
-            micBtn.classList.add('recording');
-            micBtn.textContent = '⏹ 듣는 중… 눌러서 중지';
-            interimBox.classList.add('active');
-            interimBox.textContent = '말씀하시면 여기에 실시간으로 나타나요…';
-          };
-          rec.onresult = (ev) => {
-            let interim = '';
-            let finals = '';
-            for (let i = ev.resultIndex; i < ev.results.length; i++) {
-              const t = ev.results[i][0].transcript;
-              if (ev.results[i].isFinal) finals += t;
-              else interim += t;
-            }
-            if (finals.trim()) {
-              const ta = $('inputText');
-              const sep = ta.value && !ta.value.endsWith(' ') && !ta.value.endsWith('\n') ? ' ' : '';
-              ta.value = ta.value + sep + finals.trim();
-              runProofread(true);
-            }
-            interimBox.textContent = interim || '듣는 중…';
-          };
-          rec.onerror = (ev) => {
-            const err = ev.error || 'unknown';
-            if (err === 'no-speech') return;
-            if (err === 'aborted') return;
-            fatalMicError = true;
-            if (err === 'not-allowed' || err === 'service-not-allowed') {
-              const extra = isStandalone ? ' (홈 화면 앱 대신 Safari에서 열어 보세요)' : '';
-              stopMic(`마이크/음성 인식 권한이 막혔어요 (${err})${extra}. 아래 입력 칸을 눌러 키보드 마이크(🎙)로 받아쓰셔도 자동 교정됩니다!`);
-            } else if (err === 'audio-capture') {
-              stopMic('마이크를 찾을 수 없어요. 다른 앱이 마이크를 쓰고 있지 않은지 확인해 주세요.');
-            } else if (err === 'network') {
-              stopMic('네트워크 오류로 음성 인식이 끊겼어요. 인터넷 연결을 확인해 주세요.');
-            } else {
-              stopMic(`음성 인식 오류 (${err}). 입력 칸을 눌러 키보드 마이크(🎙)를 써 보셔도 됩니다!`);
-            }
-          };
-          rec.onend = () => {
-            if (isRecording && !fatalMicError) {
-              setTimeout(() => {
-                if (!isRecording || fatalMicError) return;
-                try { rec.start(); } catch (_) { stopMic('음성 인식이 종료됐어요. 다시 눌러 시작해 주세요.'); }
-              }, 200);
-            } else if (!fatalMicError && isRecording) {
-              stopMic();
-            }
-          };
-          try {
-            rec.start();
-          } catch (e) {
-            fatalMicError = true;
-            stopMic('마이크를 시작하지 못했어요. Safari에서 열거나 입력 칸의 키보드 마이크(🎙)를 눌러 주세요!');
-          }
+          startRecSession();
         };
       }
       $('kbdMicBtn').onclick = () => {
