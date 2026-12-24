@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>JW Voice</title>
+  <meta name="theme-color" content="#1E5F63">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="JW Voice">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <link rel="manifest" href="manifest.webmanifest">
+  <style>
+    :root {
+      --bg: #F4F7F7;
+      --surface: #FFFFFF;
+      --surface-2: #EEF3F3;
+      --border: #D5E0E0;
+      --text: #162223;
+      --text-sub: #546A6B;
+      --accent: #1E5F63;
+      --accent-light: #2A7D82;
+      --accent-soft: #E0EFEF;
+      --warn-bg: #FFF6E5;
+      --warn-border: #F2D29B;
+      --warn-text: #8A5200;
+      --ok-bg: #E6F4EE;
+      --ok-text: #146347;
+      --danger: #B33A3A;
+      --radius: 14px;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0F1718;
+        --surface: #172324;
+        --surface-2: #1E2E30;
+        --border: #2C4143;
+        --text: #ECF3F3;
+        --text-sub: #9BB0B1;
+        --accent: #2E8A90;
+        --accent-light: #56B4BA;
+        --accent-soft: #1B3638;
+        --warn-bg: #2E2414;
+        --warn-border: #5C431C;
+        --warn-text: #F2C06B;
+        --ok-bg: #152E24;
+        --ok-text: #72D3A8;
+      }
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0;
+      background: var(--bg); color: var(--text);
+      font-family: Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+      line-height: 1.5;
+      overflow-x: hidden;
+    }
+    body {
+      padding-bottom: calc(88px + env(safe-area-inset-bottom));
+    }
+    .app-header {
+      position: sticky; top: 0; z-index: 20;
+      background: var(--accent);
+      color: #FFFFFF;
+      padding: calc(14px + env(safe-area-inset-top)) 16px 14px;
+      display: flex; align-items: center; justify-content: space-between;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.12);
+    }
+    .brand { display: flex; flex-direction: column; }
+    .brand-title { font-size: 19px; font-weight: 800; letter-spacing: -0.3px; }
+    .brand-sub { font-size: 12px; opacity: 0.85; }
+    .container {
+      max-width: 760px; margin: 0 auto; padding: 14px 14px 20px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .card-title {
+      font-size: 15px; font-weight: 700; margin: 0 0 8px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .notice-box {
+      background: var(--accent-soft);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 13px;
+      font-size: 13px;
+      color: var(--text);
+      margin-bottom: 12px;
+      line-height: 1.5;
+    }
+    .notice-box a { color: var(--accent-light); font-weight: 700; text-decoration: none; }
+    .mic-row {
+      display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+    .mic-btn {
+      flex: 1; min-width: 180px; min-height: 50px;
+      border: none; border-radius: 12px;
+      background: var(--accent); color: #FFFFFF;
+      font-size: 16px; font-weight: 700; font-family: inherit;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      transition: transform 0.08s ease, background 0.15s ease;
+    }
+    .mic-btn:active { transform: scale(0.98); }
+    .mic-btn.recording {
+      background: var(--danger);
+      animation: pulse 1.2s ease-in-out infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.78; }
+    }
+    .interim-box {
+      min-height: 36px;
+      padding: 8px 11px;
+      border-radius: 10px;
+      background: var(--surface-2);
+      color: var(--text-sub);
+      font-size: 14px;
+      margin-bottom: 10px;
+      display: none;
+    }
+    .interim-box.active { display: block; }
+    textarea.editor {
+      width: 100%; min-height: 160px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 16px; font-family: inherit;
+      padding: 12px; line-height: 1.6;
+      resize: vertical;
+    }
+    textarea.editor:focus { outline: none; border-color: var(--accent-light); }
+    .opts-row {
+      display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px;
+    }
+    .opt-chip {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 7px 11px; border-radius: 999px;
+      background: var(--surface-2); border: 1px solid var(--border);
+      font-size: 13px; font-weight: 600; color: var(--text);
+      cursor: pointer; user-select: none;
+    }
+    .opt-chip input { accent-color: var(--accent); margin: 0; }
+    .btn-row {
+      display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px;
+    }
+    .btn {
+      min-height: 44px; padding: 0 14px;
+      border-radius: 10px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text);
+      font-size: 14px; font-weight: 700; font-family: inherit;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      text-decoration: none;
+    }
+    .btn.primary {
+      background: var(--accent); color: #FFFFFF; border-color: var(--accent);
+    }
+    .btn.small { min-height: 36px; padding: 0 10px; font-size: 12.5px; }
+    .btn.danger { color: var(--danger); border-color: rgba(179,58,58,0.35); }
+    .btn:active { opacity: 0.85; }
+    .meta-line {
+      font-size: 12px; color: var(--text-sub); margin-top: 8px;
+      display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px;
+    }
+    .issue-list { display: flex; flex-direction: column; gap: 8px; }
+    .issue-item {
+      border-radius: 10px; padding: 10px 12px;
+      border: 1px solid var(--border); background: var(--surface-2);
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .issue-item.auto { background: var(--ok-bg); border-color: transparent; }
+    .issue-item.warn { background: var(--warn-bg); border-color: var(--warn-border); }
+    .issue-top {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+      font-size: 14px; font-weight: 700;
+    }
+    .badge {
+      font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+      background: var(--accent-soft); color: var(--accent);
+    }
+    .issue-item.auto .badge { background: rgba(20,99,71,0.14); color: var(--ok-text); }
+    .issue-item.warn .badge { background: rgba(138,82,0,0.14); color: var(--warn-text); }
+    .issue-reason { font-size: 12.5px; color: var(--text-sub); }
+    .wol-link {
+      font-size: 12.5px; font-weight: 700; color: var(--accent-light); text-decoration: none;
+    }
+    .search-row {
+      display: flex; gap: 8px; margin-bottom: 10px;
+    }
+    .search-input {
+      flex: 1; min-width: 0; height: 44px; padding: 0 12px;
+      border-radius: 10px; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--text);
+      font-size: 16px; font-family: inherit;
+    }
+    .wol-result {
+      border: 1px solid var(--border); border-radius: 10px;
+      padding: 10px 12px; margin-bottom: 8px; background: var(--surface-2);
+    }
+    .wol-result-title { font-size: 14px; font-weight: 700; margin-bottom: 4px; }
+    .wol-result-title a { color: var(--accent-light); text-decoration: none; }
+    .wol-result-snippet { font-size: 12.5px; color: var(--text-sub); line-height: 1.45; }
+    .hist-item {
+      border: 1px solid var(--border); border-radius: 10px;
+      padding: 10px 12px; margin-bottom: 8px; background: var(--surface-2);
+    }
+    .hist-head {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      font-size: 12px; color: var(--text-sub); margin-bottom: 4px;
+    }
+    .hist-body {
+      font-size: 14px; white-space: pre-wrap; word-break: break-word;
+      max-height: 90px; overflow: hidden;
+    }
+    .view { display: none; }
+    .view.active { display: block; }
+    .tabbar {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+      background: var(--surface); border-top: 1px solid var(--border);
+      display: flex; padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    }
+    .tab-btn {
+      flex: 1; min-height: 48px; border: none; background: transparent;
+      color: var(--text-sub); font-size: 12px; font-weight: 700; font-family: inherit;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+      cursor: pointer; border-radius: 10px;
+    }
+    .tab-btn.active { color: var(--accent); background: var(--accent-soft); }
+    .tab-btn .ico { font-size: 17px; line-height: 1; }
+    .footer-credit {
+      text-align: center; font-size: 12px; color: var(--text-sub); margin: 14px 0 4px;
+    }
+    .toast {
+      position: fixed; left: 50%; bottom: calc(74px + env(safe-area-inset-bottom));
+      transform: translateX(-50%);
+      background: rgba(22,34,35,0.92); color: #fff;
+      padding: 9px 16px; border-radius: 999px; font-size: 13px; font-weight: 600;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s ease; z-index: 50;
+      white-space: nowrap;
+    }
+    .toast.show { opacity: 1; }
+    .empty {
+      text-align: center; color: var(--text-sub); font-size: 13.5px; padding: 20px 10px;
+    }
+</style>
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand">
+      <div class="brand-title">JW Voice</div>
+      <div class="brand-sub">음성 받아쓰기 · wol.jw.org 용어 교정</div>
+    </div>
+    <a class="btn small" style="background:rgba(255,255,255,0.16);color:#fff;border-color:rgba(255,255,255,0.28);" href="https://wol.jw.org/ko/" target="_blank" rel="noopener">wol ↗</a>
+  </header>
+
+  <main class="container">
+    <section id="view-main" class="view active">
+      <div class="card">
+        <div class="card-title">
+          <span>🎙 받아쓰기 · 입력</span>
+          <span id="charCount" style="font-size:12px;font-weight:600;color:var(--text-sub);">0자</span>
+        </div>
+      <div class="mic-row">
+        <button id="micBtn" class="mic-btn" type="button">🎙 실시간 받아쓰기 시작</button>
+        <button id="clearBtn" class="btn" type="button">지우기</button>
+      </div>
+      <div id="interimBox" class="interim-box">듣는 중…</div>
+        <textarea id="inputText" class="editor" placeholder="여기에 음성으로 받아쓴 글이나 원고를 붙여넣으세요.&#10;예: 하나님께서 요와라는 이름으로 마테 24장 14절에서 세례와 성경 말씀을 전하게 하셨습니다."></textarea>
+        <div class="opts-row">
+          <label class="opt-chip"><input id="optAuto" type="checkbox" checked>JW 용어·책 이름 자동 교정</label>
+          <label class="opt-chip"><input id="optVerse" type="checkbox" checked>성구 표기 정리 (X:Y)</label>
+          <label class="opt-chip"><input id="optFiller" type="checkbox">말버릇(음·어) 제거</label>
+        </div>
+        <div class="btn-row">
+          <button id="applyBtn" class="btn primary" type="button">교정 적용하기</button>
+        <button id="openWolBtn" class="btn" type="button">wol.jw.org 열기 ↗</button>
+          <button id="copyBtn" class="btn" type="button">복사</button>
+          <button id="saveTxtBtn" class="btn" type="button">TXT 저장</button>
+          <button id="saveHistBtn" class="btn" type="button">기록 보관</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>✅ 교정 내역 · 검토 제안</span>
+          <span id="issueCount" style="font-size:12px;font-weight:600;color:var(--text-sub);">0건</span>
+        </div>
+        <div id="issueList" class="issue-list">
+          <div class="empty">텍스트를 입력하고 <b>교정 적용하기</b>를 누르면,<br>신세계역·회중 용어 기준으로 자동 수정 및 검토 후보를 보여 드려요.</div>
+        </div>
+      </div>
+      <div class="footer-credit">제작 · 전윤상 · 기준: wol.jw.org/ko/</div>
+    </section>
+
+    <section id="view-wol" class="view">
+      <div class="card">
+        <div class="card-title"><span>🔎 wol.jw.org/ko/ 바로 검색</span></div>
+        <div class="search-row">
+          <input id="wolQueryInput" class="search-input" type="text" placeholder="예: 마태 24:14, 대속, 봉사의 종">
+          <a id="wolDirectLink" class="btn primary" href="https://wol.jw.org/ko/" target="_blank" rel="noopener">열기 ↗</a>
+        </div>
+        <div class="empty" style="padding:10px 4px;">웹앱에서는 보안 정책(CORS) 때문에 wol 검색 결과를 새 창으로 열어 확인합니다.<br>앱 내 실시간 검색 미리보기는 피클 앱 <b>JW Voice</b>에서 쓸 수 있어요!</div>
+      </div>
+      <div class="footer-credit">제작 · 전윤상</div>
+    </section>
+
+    <section id="view-history" class="view">
+      <div class="card">
+        <div class="card-title">
+          <span>🗂 저장한 기록</span>
+          <button id="clearHistBtn" class="btn small danger" type="button">전체 비우기</button>
+        </div>
+        <div id="histList"><div class="empty">아직 보관된 기록이 없어요.</div></div>
+      </div>
+      <div class="footer-credit">제작 · 전윤상</div>
+    </section>
+  </main>
+
+  <nav class="tabbar" aria-label="하단 탭">
+    <button class="tab-btn active" data-tab="main" type="button"><span class="ico">🎙</span><span>받아쓰기</span></button>
+    <button class="tab-btn" data-tab="wol" type="button"><span class="ico">🔎</span><span>wol 검증</span></button>
+    <button class="tab-btn" data-tab="history" type="button"><span class="ico">🗂</span><span>기록함</span></button>
+  </nav>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById(id);
+      const HIST_KEY = 'jwv_history';
+      let lastSuggestions = [];
+      let toastTimer = null;
+
+      function escapeHtml(s) {
+        return String(s || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+      }
+      function showToast(msg) {
+        const el = $('toast');
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+      }
+      function switchTab(tab) {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+        document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + tab));
+        if (tab === 'history') renderHistory();
+      }
+      document.querySelectorAll('.tab-btn').forEach(b => {
+        b.onclick = () => switchTab(b.dataset.tab);
+      });
+
+
+      // Based on wol.jw.org/ko/ (신세계역·워치타워 공식 표기)
+      const AUTO_RULES = [
+        // 하느님 · 여호와 · 예수 · 조직
+        { from: /하나님께서/g, to: '하느님께서', label: '하나님께서 → 하느님께서', reason: '신세계역·JW 공식 표기' },
+        { from: /하나님의/g, to: '하느님의', label: '하나님의 → 하느님의', reason: '신세계역·JW 공식 표기' },
+        { from: /하나님을/g, to: '하느님을', label: '하나님을 → 하느님을', reason: '신세계역·JW 공식 표기' },
+        { from: /하나님께/g, to: '하느님께', label: '하나님께 → 하느님께', reason: '신세계역·JW 공식 표기' },
+        { from: /하나님이/g, to: '하느님이', label: '하나님이 → 하느님이', reason: '신세계역·JW 공식 표기' },
+        { from: /하나님은/g, to: '하느님은', label: '하나님은 → 하느님은', reason: '신세계역·JW 공식 표기' },
+        { from: /하나님/g, to: '하느님', label: '하나님 → 하느님', reason: '신세계역·JW 공식 표기' },
+        { from: /요와|여화|예호와|여호아|여오와/g, to: '여호와', label: '오인식 → 여호와', reason: '음성 인식 발음 오인식' },
+        { from: /예수그리스도/g, to: '예수 그리스도', label: '예수그리스도 → 예수 그리스도', reason: '공식 띄어쓰기' },
+        { from: /여호와의증인/g, to: '여호와의 증인', label: '여호와의증인 → 여호와의 증인', reason: '공식 띄어쓰기' },
+        { from: /신세계\s+역/g, to: '신세계역', label: '신세계 역 → 신세계역', reason: '공식 붙여쓰기' },
+        { from: /파수\s+대/g, to: '파수대', label: '파수 대 → 파수대', reason: '공식 출판물 표기' },
+        { from: /깨어\s+라/g, to: '깨어라!', label: '깨어 라 → 깨어라!', reason: '공식 출판물 표기' },
+        { from: /세례/g, to: '침례', label: '세례 → 침례', reason: '신세계역·JW 공식 용어' },
+        { from: /하느님의나라|하느님\s*나라/g, to: '하느님의 왕국', label: '하느님 나라 → 하느님의 왕국', reason: '신세계역·JW 공식 표현' },
+        { from: /아마게돈|아마게톤|아마겟톤/g, to: '아마겟돈', label: '아마게돈 → 아마겟돈', reason: '신세계역 표기' },
+        { from: /마귀사탄/g, to: '마귀 사탄', label: '마귀사탄 → 마귀 사탄', reason: '공식 띄어쓰기' },
+        { from: /봉사의종/g, to: '봉사의 종', label: '봉사의종 → 봉사의 종', reason: '공식 띄어쓰기' },
+        { from: /순해\s*감독자|순회감독자/g, to: '순회 감독자', label: '순회감독자 → 순회 감독자', reason: '공식 띄어쓰기' },
+        { from: /왕국\s+회관/g, to: '왕국회관', label: '왕국 회관 → 왕국회관', reason: '공식 붙여쓰기' },
+        { from: /파이어니아|파이오니어/g, to: '파이오니아', label: '파이오니어 → 파이오니아', reason: 'JW 공식 외래어 표기' },
+        { from: /기념\s+식/g, to: '기념식', label: '기념 식 → 기념식', reason: '공식 붙여쓰기' },
+        { from: /통치\s+체/g, to: '통치체', label: '통치 체 → 통치체', reason: '공식 붙여쓰기' },
+        { from: /회중성서연구/g, to: '회중 성서 연구', label: '회중성서연구 → 회중 성서 연구', reason: '공식 띄어쓰기' },
+        { from: /성서연구/g, to: '성서 연구', label: '성서연구 → 성서 연구', reason: '공식 띄어쓰기' },
+        { from: /봉사감독자/g, to: '봉사 감독자', label: '봉사감독자 → 봉사 감독자', reason: '공식 띄어쓰기' },
+        { from: /전도\s+인/g, to: '전도인', label: '전도 인 → 전도인', reason: '공식 붙여쓰기' },
+        { from: /재\s+방문/g, to: '재방문', label: '재 방문 → 재방문', reason: '공식 붙여쓰기' },
+        { from: /대\s+속/g, to: '대속', label: '대 속 → 대속', reason: '공식 붙여쓰기' },
+        { from: /지역대회/g, to: '지역 대회', label: '지역대회 → 지역 대회', reason: '공식 띄어쓰기' },
+        { from: /순회대회/g, to: '순회 대회', label: '순회대회 → 순회 대회', reason: '공식 띄어쓰기' },
+        { from: /공개강연/g, to: '공개 강연', label: '공개강연 → 공개 강연', reason: '공식 띄어쓰기' },
+        { from: /가정\s*숭배/g, to: '가족 숭배', label: '가정 숭배 → 가족 숭배', reason: 'JW 공식 명칭' },
+        // 성경 책 이름 (개역 -> 신세계역 / 발음 오인식)
+        { from: /출애굽기/g, to: '탈출기', label: '출애굽기 → 탈출기', reason: '신세계역 책 이름' },
+        { from: /사사기/g, to: '재판관기', label: '사사기 → 재판관기', reason: '신세계역 책 이름' },
+        { from: /역대상/g, to: '역대기상', label: '역대상 → 역대기상', reason: '신세계역 책 이름' },
+        { from: /역대하/g, to: '역대기하', label: '역대하 → 역대기하', reason: '신세계역 책 이름' },
+        { from: /아가서/g, to: '솔로몬의 노래', label: '아가서 → 솔로몬의 노래', reason: '신세계역 책 이름' },
+        { from: /예래미야|예레미아/g, to: '예레미야', label: '예래미야 → 예레미야', reason: '발음 오인식' },
+        { from: /에스갤/g, to: '에스겔', label: '에스갤 → 에스겔', reason: '발음 오인식' },
+        { from: /다니앨/g, to: '다니엘', label: '다니앨 → 다니엘', reason: '발음 오인식' },
+        { from: /호세야/g, to: '호세아', label: '호세야 → 호세아', reason: '발음 오인식' },
+        { from: /마테복음|마태 복음/g, to: '마태복음', label: '마테/마태 복음 → 마태복음', reason: '표준 붙여쓰기' },
+        { from: /마가 복음/g, to: '마가복음', label: '마가 복음 → 마가복음', reason: '표준 붙여쓰기' },
+        { from: /누가 복음/g, to: '누가복음', label: '누가 복음 → 누가복음', reason: '표준 붙여쓰기' },
+        { from: /요한 복음/g, to: '요한복음', label: '요한 복음 → 요한복음', reason: '표준 붙여쓰기' },
+        { from: /고린도전서/g, to: '고린도 전서', label: '고린도전서 → 고린도 전서', reason: '신세계역 띄어쓰기' },
+        { from: /고린도후서/g, to: '고린도 후서', label: '고린도후서 → 고린도 후서', reason: '신세계역 띄어쓰기' },
+        { from: /데살로니가전서/g, to: '데살로니가 전서', label: '데살로니가전서 → 데살로니가 전서', reason: '신세계역 띄어쓰기' },
+        { from: /데살로니가후서/g, to: '데살로니가 후서', label: '데살로니가후서 → 데살로니가 후서', reason: '신세계역 띄어쓰기' },
+        { from: /디모데전서/g, to: '디모데 전서', label: '디모데전서 → 디모데 전서', reason: '신세계역 띄어쓰기' },
+        { from: /디모데후서/g, to: '디모데 후서', label: '디모데후서 → 디모데 후서', reason: '신세계역 띄어쓰기' },
+        { from: /베드로전서/g, to: '베드로 전서', label: '베드로전서 → 베드로 전서', reason: '신세계역 띄어쓰기' },
+        { from: /베드로후서/g, to: '베드로 후서', label: '베드로후서 → 베드로 후서', reason: '신세계역 띄어쓰기' },
+        { from: /요한계시록/g, to: '요한 계시록', label: '요한계시록 → 요한 계시록', reason: '신세계역 띄어쓰기' },
+        { from: /마테(?=\s*\d)/g, to: '마태', label: '마테 → 마태', reason: '발음 오인식(성구 앞)' },
+      ];
+
+      const REVIEW_RULES = [
+        { pattern: /성경/g, suggest: '성서', label: '성경 → 성서', reason: 'JW 출판물에서는 주로 "성서"를 써요(인용 문맥 확인).' },
+        { pattern: /천국/g, suggest: '하느님의 왕국', label: '천국 → 하느님의 왕국', reason: '신세계역에서는 주로 "하늘 왕국/하느님의 왕국"으로 표기해요.' },
+        { pattern: /사단(?![가-힣]*(?:장|병|부|대|급))/g, suggest: '사탄', label: '사단 → 사탄', reason: '마귀 사탄 문맥이라면 "사탄"이 맞아요(군대 사단 제외).' },
+        { pattern: /목사/g, suggest: '장로', label: '목사 → 장로', reason: '회중 임명자를 뜻한 경우 "장로"로 확인해 보세요.' },
+        { pattern: /교회/g, suggest: '회중', label: '교회 → 회중', reason: '여호와의 증인 모임/단체를 뜻하면 "회중" 또는 "왕국회관"이에요.' },
+        { pattern: /예배/g, suggest: '집회', label: '예배 → 집회', reason: '회중 모임을 뜻하면 "집회" 또는 "숭배"로 표기해요.' },
+      ];
+
+      const FILLER_RE = /(?:^|\s)(음+|어+|그+|저기|뭐지)(?=[\s,\.]|$)/g;
+      const VERSE_RE = /(창세기|탈출기|레위기|민수기|신명기|여호수아|재판관기|룻기|사무엘상|사무엘하|열왕기상|열왕기하|역대기상|역대기하|에스라|느헤미야|에스더|욥기|시편|잠언|전도서|솔로몬의 노래|이사야|예레미야|예레미야 애가|에스겔|다니엘|호세아|요엘|아모스|오바댜|요나|미가|나훔|하박국|스바냐|학개|스가랴|말라기|마태|마태복음|마가|마가복음|누가|누가복음|요한|요한복음|사도행전|로마서|고린도 전서|고린도 후서|갈라디아서|에베소서|빌립보서|골로새서|데살로니가 전서|데살로니가 후서|디모데 전서|디모데 후서|디도서|빌레몬서|히브리서|야고보서|베드로 전서|베드로 후서|요한 1서|요한 2서|요한 3서|유다서|요한 계시록)\s*(\d+)\s*(?:장|편)\s*(\d+)\s*절?/g;
+
+      function applyProofread(raw, opts) {
+        let text = raw || '';
+        const applied = [];
+        const suggestions = [];
+
+        if (opts.autoTerms) {
+          for (const r of AUTO_RULES) {
+            const matches = text.match(r.from);
+            if (matches && matches.length) {
+              text = text.replace(r.from, r.to);
+              applied.push({ label: r.label, count: matches.length, reason: r.reason, query: r.to });
+            }
+          }
+        }
+        if (opts.normVerse) {
+          let vc = 0;
+          text = text.replace(VERSE_RE, (_, book, ch, vs) => {
+            vc++;
+            const shortBook = book.replace(/복음$/, '');
+            return `${shortBook} ${ch}:${vs}`;
+          });
+          if (vc > 0) {
+            applied.push({ label: '성구 표기 정규화 (장·절 → X:Y)', count: vc, reason: '예: 마태 24장 14절 → 마태 24:14', query: '신세계역' });
+          }
+        }
+        if (opts.stripFillers) {
+          let fc = 0;
+          text = text.replace(FILLER_RE, () => { fc++; return ''; }).replace(/ {2,}/g, ' ').trim();
+          if (fc > 0) {
+            applied.push({ label: '말버릇(음·어·그) 정리', count: fc, reason: '불필요한 추임새 제거', query: '' });
+          }
+        }
+        for (const rv of REVIEW_RULES) {
+          const matches = text.match(rv.pattern);
+          if (matches && matches.length) {
+            suggestions.push({
+              pattern: rv.pattern,
+              suggest: rv.suggest,
+              label: rv.label,
+              count: matches.length,
+              reason: rv.reason,
+              query: rv.suggest,
+            });
+          }
+        }
+        return { text, applied, suggestions };
+      }
+
+      function extractQueries(text) {
+        const set = new Set();
+        const vm = text.match(/[가-힣]+\s*\d+:\d+/g) || [];
+        vm.forEach(x => set.add(x));
+        const kw = ['여호와', '하느님', '신세계역', '파수대', '깨어라', '침례', '아마겟돈', '왕국회관', '통치체', '봉사의 종', '순회 감독자', '파이오니아', '기념식'];
+        kw.forEach(k => { if (text.includes(k)) set.add(k); });
+        return Array.from(set).slice(0, 6);
+      }
+
+
+      function updateCharCount() {
+        $('charCount').textContent = ($('inputText').value || '').length.toLocaleString() + '자';
+      }
+
+      function runProofread(silent) {
+        const raw = $('inputText').value || '';
+        const opts = {
+          autoTerms: $('optAuto').checked,
+          normVerse: $('optVerse').checked,
+          stripFillers: $('optFiller').checked,
+        };
+        const res = applyProofread(raw, opts);
+        if (res.text !== raw) {
+          $('inputText').value = res.text;
+        }
+        updateCharCount();
+        lastSuggestions = res.suggestions;
+        const total = res.applied.length + res.suggestions.length;
+        $('issueCount').textContent = total + '건';
+
+        if (!total) {
+          $('issueList').innerHTML = raw.trim()
+            ? '<div class="empty">어색한 JW 용어나 오인식 패턴이 보이지 않아요! ✨</div>'
+            : '<div class="empty">텍스트를 입력하고 <b>교정 적용하기</b>를 눌러 주세요.</div>';
+          if (!silent && raw.trim()) showToast('교정할 항목이 없어요!');
+          return;
+        }
+
+        const parts = [];
+        for (const a of res.applied) {
+          const qLink = a.query
+            ? `<a class="wol-link" href="https://wol.jw.org/ko/wol/s/r8/lp-ko?q=${encodeURIComponent(a.query)}&p=par" target="_blank" rel="noopener">wol 확인 ↗</a>`
+            : '';
+          parts.push(`<div class="issue-item auto">
+            <div class="issue-top"><span>${escapeHtml(a.label)}</span><span class="badge">자동 교정 ×${a.count}</span></div>
+            <div class="issue-reason">${escapeHtml(a.reason)} ${qLink}</div>
+          </div>`);
+        }
+        res.suggestions.forEach((s, idx) => {
+          const qLink = `<a class="wol-link" href="https://wol.jw.org/ko/wol/s/r8/lp-ko?q=${encodeURIComponent(s.query)}&p=par" target="_blank" rel="noopener">wol 확인 ↗</a>`;
+          parts.push(`<div class="issue-item warn">
+            <div class="issue-top">
+              <span>${escapeHtml(s.label)}</span>
+              <span class="badge">검토 제안 ×${s.count}</span>
+            </div>
+            <div class="issue-reason">${escapeHtml(s.reason)} ${qLink}</div>
+            <div class="btn-row" style="margin-top:4px;">
+              <button class="btn small primary" data-accept-sug="${idx}" type="button">모두 "${escapeHtml(s.suggest)}"로 바꾸기</button>
+            </div>
+          </div>`);
+        });
+        $('issueList').innerHTML = parts.join('');
+        $('issueList').querySelectorAll('[data-accept-sug]').forEach(btn => {
+          btn.onclick = () => {
+            const s = lastSuggestions[Number(btn.dataset.acceptSug)];
+            if (!s) return;
+            $('inputText').value = ($('inputText').value || '').replace(s.pattern, s.suggest);
+            runProofread(true);
+            showToast(`"${s.suggest}"로 바꿨어요!`);
+          };
+        });
+        if (!silent) showToast(`자동 교정 ${res.applied.length}건 · 검토 제안 ${res.suggestions.length}건`);
+      }
+
+      $('inputText').addEventListener('input', updateCharCount);
+      $('applyBtn').onclick = () => runProofread(false);
+      $('copyBtn').onclick = async () => {
+        const t = $('inputText').value || '';
+        if (!t.trim()) { showToast('복사할 내용이 없어요.'); return; }
+        try {
+          await navigator.clipboard.writeText(t);
+          showToast('클립보드에 복사했어요!');
+        } catch (_) {
+          showToast('복사되지 않았어요. 직접 선택해 복사해 주세요.');
+        }
+      };
+      $('saveTxtBtn').onclick = () => {
+        const t = $('inputText').value || '';
+        if (!t.trim()) { showToast('저장할 내용이 없어요.'); return; }
+        const blob = new Blob([t], { type: 'text/plain;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        const ts = new Date().toISOString().slice(0, 16).replace('T', '_').replace(':', '');
+        a.download = `JW-Voice_${ts}.txt`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        showToast('TXT 파일을 저장했어요!');
+      };
+
+      function loadHist() {
+        try { return JSON.parse(localStorage.getItem(HIST_KEY) || '[]'); } catch (_) { return []; }
+      }
+      function saveHist(arr) {
+        localStorage.setItem(HIST_KEY, JSON.stringify(arr.slice(0, 50)));
+      }
+      $('saveHistBtn').onclick = () => {
+        const t = ($('inputText').value || '').trim();
+        if (!t) { showToast('보관할 내용이 없어요.'); return; }
+        const arr = loadHist();
+        arr.unshift({ id: Date.now(), at: new Date().toLocaleString('ko-KR'), text: t });
+        saveHist(arr);
+        showToast('기록함에 보관했어요!');
+      };
+      function renderHistory() {
+        const arr = loadHist();
+        if (!arr.length) {
+          $('histList').innerHTML = '<div class="empty">아직 보관된 기록이 없어요.</div>';
+          return;
+        }
+        $('histList').innerHTML = arr.map((h, i) => `
+          <div class="hist-item">
+            <div class="hist-head"><span>${escapeHtml(h.at)}</span><span>${h.text.length}자</span></div>
+            <div class="hist-body">${escapeHtml(h.text)}</div>
+            <div class="btn-row" style="margin-top:6px;">
+              <button class="btn small primary" data-load-h="${i}" type="button">불러오기</button>
+              <button class="btn small danger" data-del-h="${i}" type="button">삭제</button>
+            </div>
+          </div>
+        `).join('');
+        $('histList').querySelectorAll('[data-load-h]').forEach(btn => {
+          btn.onclick = () => {
+            const h = loadHist()[Number(btn.dataset.loadH)];
+            if (!h) return;
+            $('inputText').value = h.text;
+            updateCharCount();
+            switchTab('main');
+            runProofread(true);
+            showToast('기록을 불러왔어요!');
+          };
+        });
+        $('histList').querySelectorAll('[data-del-h]').forEach(btn => {
+          btn.onclick = () => {
+            const a = loadHist();
+            a.splice(Number(btn.dataset.delH), 1);
+            saveHist(a);
+            renderHistory();
+          };
+        });
+      }
+      $('clearHistBtn').onclick = () => {
+        saveHist([]);
+        renderHistory();
+        showToast('기록함을 비웠어요.');
+      };
+
+
+      // Web Speech API (Chrome / Safari / iOS / iPadOS)
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      let rec = null;
+      let isRecording = false;
+      const micBtn = $('micBtn');
+      const interimBox = $('interimBox');
+
+      function stopMic() {
+        isRecording = false;
+        micBtn.classList.remove('recording');
+        micBtn.textContent = '🎙 실시간 받아쓰기 시작';
+        interimBox.classList.remove('active');
+        interimBox.textContent = '';
+        if (rec) {
+          try { rec.stop(); } catch (_) {}
+        }
+      }
+
+      if (!SpeechRec) {
+        micBtn.onclick = () => showToast('이 브라우저는 실시간 음성 인식을 지원하지 않아요. Safari나 Chrome을 써 주세요.');
+      } else {
+        micBtn.onclick = () => {
+          if (isRecording) {
+            stopMic();
+            return;
+          }
+          rec = new SpeechRec();
+          rec.lang = 'ko-KR';
+          rec.continuous = true;
+          rec.interimResults = true;
+          rec.onstart = () => {
+            isRecording = true;
+            micBtn.classList.add('recording');
+            micBtn.textContent = '⏹ 듣는 중… 눌러서 중지';
+            interimBox.classList.add('active');
+            interimBox.textContent = '말씀하시면 여기에 실시간으로 나타나요…';
+          };
+          rec.onresult = (ev) => {
+            let interim = '';
+            let finals = '';
+            for (let i = ev.resultIndex; i < ev.results.length; i++) {
+              const t = ev.results[i][0].transcript;
+              if (ev.results[i].isFinal) finals += t;
+              else interim += t;
+            }
+            if (finals.trim()) {
+              const ta = $('inputText');
+              const sep = ta.value && !ta.value.endsWith(' ') && !ta.value.endsWith('\n') ? ' ' : '';
+              ta.value = ta.value + sep + finals.trim();
+              runProofread(true);
+            }
+            interimBox.textContent = interim || '듣는 중…';
+          };
+          rec.onerror = (ev) => {
+            if (ev.error === 'not-allowed') showToast('마이크 권한을 허용해 주세요.');
+            else if (ev.error !== 'no-speech') showToast('음성 인식 오류: ' + ev.error);
+          };
+          rec.onend = () => {
+            if (isRecording) {
+              try { rec.start(); } catch (_) { stopMic(); }
+            }
+          };
+          try { rec.start(); } catch (e) { showToast('마이크를 시작하지 못했어요.'); stopMic(); }
+        };
+      }
+      $('clearBtn').onclick = () => {
+        $('inputText').value = '';
+        runProofread(true);
+      };
+
+
+      function syncWolLink() {
+        const q = $('wolQueryInput').value.trim();
+        $('wolDirectLink').href = q
+          ? 'https://wol.jw.org/ko/wol/s/r8/lp-ko?q=' + encodeURIComponent(q) + '&p=par'
+          : 'https://wol.jw.org/ko/';
+      }
+      $('wolQueryInput').addEventListener('input', syncWolLink);
+      $('openWolBtn').onclick = () => {
+        window.open('https://wol.jw.org/ko/', '_blank', 'noopener');
+      };
+
+      updateCharCount();
+    })();
+  </script>
+</body>
+</html>
