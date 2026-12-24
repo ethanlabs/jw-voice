@@ -835,15 +835,23 @@
         }
       }
 
-      // MediaRecorder (works on iOS Safari 14.5+, Chrome, desktop!)
+      // MediaRecorder with 12s rolling segments for near-realtime Gemini AI transcription!
+      const SEG_MS = 12000;
       let mediaRec = null;
       let mediaStream = null;
-      let recChunks = [];
+      let pickedMime = '';
+      let isLiveRec = false;
       let aiTimerId = null;
+      let segRotateId = null;
       let aiElapsed = 0;
       let wakeLockObj = null;
-      let lastAudioBlob = null;
       let wasInterrupted = false;
+      let segSeq = 0;
+      let segQueue = [];
+      let queueBusy = false;
+      let sessionText = '';
+      let sessionStarted = false;
+      let finalizeAfterQueue = false;
 
       async function requestWakeLock() {
         try {
@@ -863,21 +871,136 @@
       }
 
       document.addEventListener('visibilitychange', async () => {
-        if (document.visibilityState === 'visible' && mediaRec && mediaRec.state === 'recording') {
+        if (document.visibilityState === 'visible' && isLiveRec) {
           await requestWakeLock();
         }
       });
 
-      function stopActiveRecording(interrupted) {
+      async function finalizeSessionSummary() {
+        const textToSum = sessionText.trim();
+        if (!textToSum) {
+          $('aiStatusText').textContent = wasInterrupted
+            ? '화면이 꺼지며 녹음이 너무 빨리 중단됐어요. 화면을 켠 상태로 다시 녹음해 주세요.'
+            : '녹음된 소리가 너무 짧거나 내용이 없었어요.';
+          return;
+        }
+        $('aiStatusText').textContent = '전체 원문 완료! 이어서 Tiro 요약본 만드는 중…';
+        try {
+          const sum = await callGemini([{ text: JW_SUMMARY_PROMPT + '\n\n---\n' + textToSum }]);
+          $('summaryCard').style.display = 'block';
+          $('summaryBody').innerHTML = renderSummaryMarkdown(sum);
+          $('aiStatusText').textContent = (wasInterrupted ? '중단 직전까지 원문 + 요약 완성! ' : '원문 + 요약본 완성! ') + `(${textToSum.length.toLocaleString()}자)`;
+          showToast('원문과 요약본이 완성됐어요!');
+        } catch (sumErr) {
+          $('aiStatusText').textContent = `원문은 저장됐어요! (요약 실패: ${sumErr.message || sumErr})`;
+          showToast('원문은 완성됐고, 요약은 다시 눌러 주세요.');
+        }
+      }
+
+      async function processSegQueue() {
+        if (queueBusy) return;
+        queueBusy = true;
+        try {
+          while (segQueue.length > 0) {
+            const item = segQueue.shift();
+            if (isLiveRec) {
+              $('aiStatusText').textContent = `실시간 변환 중… (구간 #${item.num} 처리 중)`;
+            } else {
+              $('aiStatusText').textContent = `마지막 구간 마무리 변환 중… (${segQueue.length + 1}개 남음)`;
+            }
+            try {
+              const b64 = await blobToBase64(item.blob);
+              const mime = (item.blob.type || pickedMime || 'audio/mp4').split(';')[0];
+              const chunkText = (await callGemini([
+                { text: JW_TRANSCRIBE_PROMPT + '\n(연속 녹음의 짧은 구간입니다. 들리는 말만 정확히 적고, 무음이면 빈 문자열만 반환하세요.)' },
+                { inlineData: { mimeType: mime, data: b64 } }
+              ])).replace(/(^|\s)([가-힣]{2,})\s+\2(?=\s|$|[,.!?])/g, '$1$2').trim();
+              if (chunkText) {
+                const ta = $('inputText');
+                if (!sessionStarted) {
+                  const prefix = ta.value.trim() ? '\n\n' : '';
+                  const stamp = `[${new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}] `;
+                  ta.value = ta.value + prefix + stamp + chunkText;
+                  sessionStarted = true;
+                } else {
+                  const sep = ta.value && !ta.value.endsWith(' ') && !ta.value.endsWith('\n') ? ' ' : '';
+                  ta.value = ta.value + sep + chunkText;
+                }
+                sessionText = sessionText ? (sessionText + ' ' + chunkText) : chunkText;
+                ta.scrollTop = ta.scrollHeight;
+                runProofread(true);
+              }
+            } catch (e) {
+              if (!isLiveRec) {
+                $('aiStatusText').textContent = `구간 #${item.num} 변환 실패: ${e.message || e}`;
+              }
+            }
+          }
+          if (finalizeAfterQueue) {
+            finalizeAfterQueue = false;
+            await finalizeSessionSummary();
+          } else if (isLiveRec) {
+            $('aiStatusText').textContent = '녹음 중… 12초마다 AI가 화면에 바로 찍어 줘요!';
+          }
+        } finally {
+          queueBusy = false;
+        }
+      }
+
+      function startSegmentRecorder() {
+        if (!mediaStream || !isLiveRec) return;
+        const chunks = [];
+        const segNum = ++segSeq;
+        const rec = pickedMime ? new MediaRecorder(mediaStream, { mimeType: pickedMime }) : new MediaRecorder(mediaStream);
+        mediaRec = rec;
+        rec.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
+        rec.onerror = () => {
+          wasInterrupted = true;
+          stopActiveRecording(true);
+        };
+        rec.onstop = () => {
+          const blob = new Blob(chunks, { type: rec.mimeType || pickedMime || 'audio/mp4' });
+          if (blob.size >= 800) {
+            segQueue.push({ blob, num: segNum });
+            processSegQueue();
+          }
+          if (isLiveRec && mediaStream) {
+            startSegmentRecorder();
+          } else {
+            if (mediaStream) { mediaStream.getTracks().forEach(t => t.stop()); mediaStream = null; }
+            finalizeAfterQueue = true;
+            processSegQueue();
+          }
+        };
+        rec.start(1000);
+      }
+
+      async function stopActiveRecording(interrupted) {
+        if (!isLiveRec) return;
+        isLiveRec = false;
         wasInterrupted = !!interrupted;
+        clearInterval(aiTimerId); aiTimerId = null;
+        clearInterval(segRotateId); segRotateId = null;
+        await releaseWakeLock();
+        $('aiTimer').textContent = '';
+        $('aiRecBtn').classList.remove('recording');
+        $('aiRecBtn').textContent = '● AI 녹음 시작';
         if (mediaRec && mediaRec.state === 'recording') {
-          try { mediaRec.stop(); } catch (_) {}
+          try { mediaRec.stop(); } catch (_) {
+            if (mediaStream) { mediaStream.getTracks().forEach(t => t.stop()); mediaStream = null; }
+            finalizeAfterQueue = true;
+            processSegQueue();
+          }
+        } else {
+          if (mediaStream) { mediaStream.getTracks().forEach(t => t.stop()); mediaStream = null; }
+          finalizeAfterQueue = true;
+          processSegQueue();
         }
       }
 
       $('aiRecBtn').onclick = async () => {
-        if (mediaRec && mediaRec.state === 'recording') {
-          stopActiveRecording(false);
+        if (isLiveRec) {
+          await stopActiveRecording(false);
           return;
         }
         if (!getGKey()) {
@@ -891,53 +1014,37 @@
         }
         try {
           wasInterrupted = false;
+          segSeq = 0;
+          segQueue = [];
+          sessionText = '';
+          sessionStarted = false;
+          finalizeAfterQueue = false;
           mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
           const mimeCand = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'];
-          const picked = mimeCand.find(m => window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) || '';
-          recChunks = [];
-          mediaRec = picked ? new MediaRecorder(mediaStream, { mimeType: picked }) : new MediaRecorder(mediaStream);
-          mediaRec.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) recChunks.push(ev.data); };
-          mediaRec.onerror = () => {
-            wasInterrupted = true;
-            $('aiStatusText').textContent = '녹음이 중간에 중단돼서 지금까지 녹음된 내용을 변환할게요…';
-            stopActiveRecording(true);
-          };
+          pickedMime = mimeCand.find(m => window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) || '';
           mediaStream.getAudioTracks().forEach(track => {
             track.onended = () => {
-              if (mediaRec && mediaRec.state === 'recording') {
-                wasInterrupted = true;
-                stopActiveRecording(true);
-              }
+              if (isLiveRec) stopActiveRecording(true);
             };
           });
-          mediaRec.onstop = async () => {
-            clearInterval(aiTimerId);
-            await releaseWakeLock();
-            $('aiTimer').textContent = '';
-            $('aiRecBtn').classList.remove('recording');
-            $('aiRecBtn').textContent = '● AI 녹음 시작';
-            if (mediaStream) { mediaStream.getTracks().forEach(t => t.stop()); mediaStream = null; }
-            const blob = new Blob(recChunks, { type: (mediaRec && mediaRec.mimeType) || picked || 'audio/mp4' });
-            if (blob.size < 500) {
-              $('aiStatusText').textContent = wasInterrupted
-                ? '화면이 꺼지며 녹음이 너무 빨리 중단됐어요. 화면을 켠 상태로 다시 녹음해 주세요.'
-                : '녹음된 소리가 너무 짧아요.';
-              return;
+          isLiveRec = true;
+          startSegmentRecorder();
+          segRotateId = setInterval(() => {
+            if (isLiveRec && mediaRec && mediaRec.state === 'recording') {
+              try { mediaRec.stop(); } catch (_) {}
             }
-            lastAudioBlob = blob;
-            await transcribeAudioBlob(blob, wasInterrupted ? '중단 직전 녹음본' : '녹음본');
-          };
-          mediaRec.start(1000);
+          }, SEG_MS);
           const wlOk = await requestWakeLock();
           aiElapsed = 0;
           $('aiTimer').textContent = '00:00';
           aiTimerId = setInterval(() => { aiElapsed++; $('aiTimer').textContent = fmtSec(aiElapsed); }, 1000);
           $('aiRecBtn').classList.add('recording');
-          $('aiRecBtn').textContent = '⏹ 녹음 완료 · 변환';
+          $('aiRecBtn').textContent = '⏹ 녹음 완료 · 요약';
           $('aiStatusText').textContent = wlOk
-            ? '고음질로 녹음 중… (화면 꺼짐 방지 켜짐) 완료를 누르면 깔끔하게 정리해요!'
-            : '고음질로 녹음 중… 아이폰은 화면이 꺼지면 끊길 수 있어 화면을 켜 두고 녹음해 주세요.';
+            ? '녹음 중… 12초마다 AI가 화면에 바로 찍어 줘요! (화면 꺼짐 방지 켜짐)'
+            : '녹음 중… 12초마다 AI가 화면에 바로 찍어 줘요! (화면을 켜 두세요)';
         } catch (e) {
+          isLiveRec = false;
           await releaseWakeLock();
           $('aiStatusText').textContent = '마이크 권한이 거부됐어요. (' + (e && e.name ? e.name : '오류') + ') Safari 설정에서 마이크를 허용해 주세요.';
         }
